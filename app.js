@@ -1,11 +1,12 @@
 (function () {
   'use strict';
   const { CMD } = Moy, $ = id => document.getElementById(id);
+  const BUILD = '2026-12-26b';
   const DEMO = new URLSearchParams(location.search).has('demo');
 
   // ---------- saved on this iPad only ----------
   const KEY = DEMO ? 'watch-buddy-demo' : 'watch-buddy';
-  const store = Object.assign({ name: '', goal: 8000, units: 1, clock: 0, raise: null, days: {}, sleep: null, heart: null, spo2: null, body: null }, load());
+  const store = Object.assign({ name: '', goal: 8000, units: 1, clock: 0, raise: null, lang: null, days: {}, sleep: null, heart: null, spo2: null, body: null }, load());
   function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
   function save() {
     const keep = Object.keys(store.days).sort().slice(-60);
@@ -24,25 +25,29 @@
 
   const EXTRA = [0x180a, 0x180f, 0x180d, 0xfeea, 0xfee7, 0xfff0, 0xffd0, 0xae00, 0x55ff, 0x56ff, '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
 
-  async function connect(showAll) {
+  async function connect(pickAgain) {
     if (busy) return;
     if (!navigator.bluetooth) { $('nobt').hidden = false; $('nobt').scrollIntoView({ behavior: 'smooth' }); return; }
-    if (showAll || !device) {
+    if (pickAgain || !device) {
       try {
-        device = await navigator.bluetooth.requestDevice(showAll
-          ? { acceptAllDevices: true, optionalServices: EXTRA }
-          : { filters: [{ services: [0xfeea] }, { namePrefix: 'TG08' }, { namePrefix: 'TRAUSI' }], optionalServices: EXTRA });
+        // No filter on purpose: the watch may not announce its service or a name we know, and a filter would hide it.
+        say('Pick TG08 from the list. It can take a few seconds to appear.');
+        device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: EXTRA });
       } catch (e) {
         note('picker: ' + e.name + ' ' + e.message);
-        say('No watch picked. If yours was not in the list, tap "I don\'t see my watch".');
+        say(e.name === 'NotFoundError' || e.name === 'AbortError' ? 'No watch picked.' : 'Bluetooth problem: ' + e.message);
+        help(true);
         return;
       }
+      help(false);
       device.removeEventListener('gattserverdisconnected', dropped);
       device.addEventListener('gattserverdisconnected', dropped);
     }
     userLeft = false;
     await open();
   }
+
+  function help(show) { $('nofind').hidden = !show; }
 
   async function open() {
     busy = true; setState('connecting'); say('Connecting. Keep the watch close.');
@@ -92,7 +97,7 @@
     info.framing = 'v' + version;
     setState('on'); say('');
     await send(CMD.SYNC_TIME, Moy.encodeTime(new Date()));
-    for (const c of [CMD.GET_CLOCK, CMD.GET_UNITS, CMD.GET_RAISE, CMD.GET_ALARMS]) await send(c);
+    for (const c of [CMD.GET_CLOCK, CMD.GET_UNITS, CMD.GET_RAISE, CMD.GET_LANG, CMD.GET_ALARMS]) await send(c);
     await refresh();
   }
 
@@ -151,6 +156,7 @@
     else if (cmd === CMD.GET_CLOCK && b.length) store.clock = b[0];
     else if (cmd === CMD.GET_UNITS && b.length) store.units = b[0];
     else if (cmd === CMD.GET_RAISE && b.length) store.raise = b[0];
+    else if (cmd === CMD.GET_LANG && b.length) { store.lang = b[0]; if ($('settings').open) $('s-lang').value = b[0]; }
     else if (cmd === CMD.HEART) return gotReading('heart', b[0]);
     else if (cmd === CMD.SPO2) return gotReading('spo2', b[0]);
     else if (cmd === CMD.PAST && (b[0] === 1 || b[0] === 2)) return gotSteps(b[0], b.slice(1));
@@ -275,14 +281,15 @@
     } catch (e) { note(e.message); say('The alarm did not reach the watch. Try again.'); }
   }
   function report() {
-    return [`Watch Buddy report${DEMO ? ' (DEMO)' : ''}`, `state: ${state}`, `browser: ${navigator.userAgent}`,
+    return [`Watch Buddy report${DEMO ? ' (DEMO)' : ''}`, `page: ${BUILD}`, `state: ${state}`, `browser: ${navigator.userAgent}`,
       ...['name', 'maker', 'model', 'firmware', 'framing', 'battery'].map(k => `${k}: ${info[k] ?? ''}`), `services: ${(info.services || []).join(', ')}`, '', ...log].join('\n');
   }
   function renderDetails() { $('report').textContent = report(); }
 
   // ---------- controls ----------
   $('connect').onclick = () => { if (link) { userLeft = true; device.gatt.disconnect(); say(''); } else connect(false); };
-  $('pickall').onclick = () => connect(true);
+  $('pickall').onclick = () => { help(true); $('nofind').scrollIntoView({ behavior: 'smooth' }); };
+  $('again').onclick = () => connect(true);
   $('heartbtn').onclick = () => measure('heart'); $('spo2btn').onclick = () => measure('spo2');
   $('find').onclick = async () => { try { await send(CMD.FIND); say('Listen for the buzz.', 4000); } catch { say('The watch did not hear that. Try again.'); } };
   $('sync').onclick = async () => { await refresh(); say('Up to date.', 2500); };
@@ -292,7 +299,7 @@
   };
   $('settings').addEventListener('toggle', () => { if ($('settings').open) fillSettings(); });
   function fillSettings() {
-    $('s-name').value = store.name; $('s-goal').value = store.goal; $('s-units').value = store.units; $('s-clock').value = store.clock; $('s-raise').checked = store.raise !== 0;
+    $('s-name').value = store.name; $('s-goal').value = store.goal; $('s-units').value = store.units; $('s-clock').value = store.clock; $('s-raise').checked = store.raise !== 0; $('s-lang').value = store.lang ?? '';
     const b = store.body || {}; for (const k of ['ft', 'in', 'lb', 'age', 'sex']) $('s-' + k).value = b[k] ?? '';
   }
   $('s-name').oninput = () => { store.name = $('s-name').value.trim(); save(); render(); }; // works without a watch
@@ -301,10 +308,11 @@
     store.goal = Math.min(60000, Math.max(500, Math.round(+$('s-goal').value) || 8000));
     store.units = +$('s-units').value; store.clock = +$('s-clock').value; store.raise = $('s-raise').checked ? 1 : 0;
     const b = {}; for (const k of ['ft', 'in', 'lb', 'age', 'sex']) b[k] = $('s-' + k).value === '' ? null : +$('s-' + k).value;
-    store.body = b; save(); fillSettings(); render();
+    store.body = b; save(); render();
     try {
       await send(CMD.SET_GOAL, Moy.encodeGoal(store.goal)); await send(CMD.SET_UNITS, [store.units]);
       await send(CMD.SET_CLOCK, [store.clock]); await send(CMD.SET_RAISE, [store.raise]);
+      const lang = $('s-lang').value; if (lang !== '' && +lang !== store.lang) { await send(CMD.SET_LANG, [+lang]); store.lang = +lang; save(); }
       if (b.ft && b.lb && b.age && b.sex !== null) await send(CMD.SET_USER, [Math.round((b.ft * 12 + (b.in || 0)) * 2.54), Math.round(b.lb * 0.45359), b.age, b.sex].map(x => Math.min(255, x)));
       renderAlarms(); say('Saved to the watch.', 3000);
     } catch (x) { note(x.message); say('Some settings did not reach the watch. Try again.'); }

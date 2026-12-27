@@ -1,12 +1,12 @@
 // A pretend watch, loaded only with ?demo. Used for previewing the page and by the tests.
-// ?demo=v2 (newer framing), v1 (older framing), mislabeled (claims older framing, speaks newer), silent (never answers), other (a different kind of watch)
+// ?demo=v2 (newer framing), v1 (older framing), mislabeled (claims older framing, speaks newer), silent (never answers), other (a different kind of watch), none (nothing picked)
 (function () {
   'use strict';
   const mode = new URLSearchParams(location.search).get('demo') || 'v2';
   const speaks = mode === 'v1' ? 1 : 2;
   const uuid = n => typeof n === 'number' ? '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb' : n;
   const missing = m => Object.assign(new Error(m), { name: 'NotFoundError' });
-  const S = window.demoWatch = { rx: [], commands: [], maxWrite: 0, steps: 6240, goal: 8000, clock: 0, units: 1, raise: 1,
+  const S = window.demoWatch = { rx: [], commands: [], maxWrite: 0, steps: 6240, goal: 8000, clock: 0, units: 1, raise: 1, lang: 5,
     alarms: [[0, 1, 2, 7, 0, 0, 0, 62], [1, 0, 1, 9, 30, 0, 0, 127], [2, 0, 1, 12, 0, 0, 0, 127]], mode };
 
   class Ch extends EventTarget {
@@ -54,6 +54,8 @@
     if (cmd === 0x1a) S.units = a[0];
     if (cmd === 0x28) reply(cmd, [S.raise]);
     if (cmd === 0x18) S.raise = a[0];
+    if (cmd === 0x2b) reply(cmd, [S.lang, 0xff, 0x0f, 0, 0]);
+    if (cmd === 0x1b) S.lang = a[0];
     if (cmd === 0x21) reply(cmd, S.alarms.flat());
     if (cmd === 0x11) S.alarms[a[0]] = a;
     if (cmd === 0x33 && a[0] < 3) reply(cmd, [a[0], ...day(a[0] === 1 ? 9120 : 5410)]);
@@ -71,5 +73,5 @@
   device.name = 'TG08'; device.gatt = gatt;
   S.walk = n => { S.steps += n; stepCh.emit(day(S.steps)); };
   S.drop = () => gatt.disconnect();
-  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { async requestDevice(o) { S.request = o; return device; } } });
+  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { async requestDevice(o) { S.request = o; if (mode === 'none') throw missing('User cancelled'); return device; } } });
 })();

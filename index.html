@@ -31,7 +31,7 @@ button:disabled{opacity:.45;cursor:default}
 .pair span,.quiet,small{color:var(--soft)}.face small{color:inherit}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:18px}.big{font-size:40px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.big+span{color:var(--soft)}
 .two .card{display:grid;gap:4px;align-content:start}.two button{margin-top:10px}
-.row{display:flex;flex-wrap:wrap;gap:10px}
+ol{margin:0;padding-left:24px;display:grid;gap:8px}.row{display:flex;flex-wrap:wrap;gap:10px}
 #week{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;text-align:center}
 #week div{height:120px;display:flex;align-items:flex-end;border-bottom:2px solid var(--line)}#week i{display:block;width:70%;margin:0 auto;border-radius:8px 8px 0 0;background:var(--strap)}#week i.met{background:var(--pink)}
 #week b{font-size:13px;height:20px;display:block;font-variant-numeric:tabular-nums}#week span{font-size:14px;color:var(--soft)}
@@ -56,12 +56,15 @@ details summary{font-size:20px;font-weight:600;cursor:pointer;min-height:30px}de
 <header>
   <div><h1 id="hello">Watch Buddy</h1><p id="status">Not connected</p></div>
   <span id="demo" hidden>Demo, not a real watch</span>
-  <button class="plain" id="pickall">I don't see my watch</button>
+  <button class="plain" id="pickall">Watch not showing?</button>
   <button class="main" id="connect">Connect watch</button>
 </header>
 <main>
   <p id="say" role="status" aria-live="polite"></p>
   <section class="card notice" id="nobt" hidden><h2>Open this page in Bluefy</h2><p>Safari on the iPad can't talk to Bluetooth watches. Get the free Bluefy browser, then open this same page inside it.</p><a href="https://apps.apple.com/us/app/bluefy-web-ble-browser/id1492822055">Get Bluefy from the App Store</a></section>
+  <section class="card notice" id="nofind" hidden><h2>Watch not in the list?</h2>
+    <ol><li>On the iPad, open Settings, then Bluetooth. If the watch is listed there, tap the (i) beside it and choose Forget This Device.</li><li>In Settings, open Apps, then Bluefy, and check that Bluetooth is on.</li><li>If a phone has ever been paired with the watch, turn off that phone's Bluetooth for now.</li><li>Turn the watch off and on, keep its screen lit and hold it next to the iPad.</li><li>Tap Search again and wait 10 seconds. Look for TG08 or something close to it.</li></ol>
+    <button class="main" id="again">Search again</button><button data-report>Copy report</button></section>
   <section class="card notice" id="foreign" hidden><h2>This watch uses a different system</h2><p>It connected, but it isn't the type this page knows. Copy the report and send it to whoever set this up for you.</p><button data-report>Copy report</button></section>
   <section class="card notice" id="mute" hidden><h2>The watch isn't answering</h2><p>Disconnect, turn the watch off and on, then connect again. If it still won't answer, copy the report and send it to whoever set this up for you.</p><button data-report>Copy report</button></section>
   <div class="grid">
@@ -93,6 +96,7 @@ details summary{font-size:20px;font-weight:600;cursor:pointer;min-height:30px}de
         <label>Daily step goal<input id="s-goal" type="number" inputmode="numeric" min="500" max="60000" step="100"></label>
         <label>Distance<select id="s-units"><option value="1">Miles</option><option value="0">Kilometers</option></select></label>
         <label>Clock<select id="s-clock"><option value="0">12 hour</option><option value="1">24 hour</option></select></label>
+        <label>Watch language<select id="s-lang"><option value="">Leave as it is</option><option value="0">English</option><option value="6">Spanish</option><option value="5">French</option><option value="4">German</option><option value="11">Italian</option></select></label>
         <label>Light up when I raise my wrist<input type="checkbox" role="switch" class="switch" id="s-raise"></label>
         <p class="wide quiet">Optional. The watch uses these to work out distance and calories. They are saved on this iPad and the watch, nowhere else.</p>
         <label>Height (ft, in)<span class="ftin"><input id="s-ft" type="number" inputmode="numeric" min="2" max="7" aria-label="Feet"><input id="s-in" type="number" inputmode="numeric" min="0" max="11" aria-label="Inches"></span></label>
@@ -104,8 +108,8 @@ details summary{font-size:20px;font-weight:600;cursor:pointer;min-height:30px}de
     </div>
   </div>
 </main>
-<script src="protocol.js"></script>
-<script>if (new URLSearchParams(location.search).has('demo')) document.write('<script src="demo.js"><\/script>');</script>
-<script src="app.js"></script>
+<script src="protocol.js?2"></script>
+<script>if (new URLSearchParams(location.search).has('demo')) document.write('<script src="demo.js?2"><\/script>');</script>
+<script src="app.js?2"></script>
 </body>
 </html>

@@ -13,12 +13,14 @@ Plain static files, no build step, no server side, no accounts. Readings stay in
 - Protocol facts come from Gadgetbridge (AGPLv3) docs/source; the code here is an independent implementation, nothing copied.
 - Live step record is steps, distance (m), calories, each uint24 little-endian. The comment in MoyoungConstants.java has the order wrong.
 
+- The QR code on this watch's setup screen is a Da Fit (Moyoung) download link, so the protocol family is right. TG08 is not on Gadgetbridge's device list.
+- 2026-12-26 first try in Bluefy: page loads, picker opens, watch not listed. The picker was filtered (service 0xFEEA or name TG08/TRAUSI); it now lists everything. Cause not confirmed yet.
+
 ## NOT yet verified
-- That this TG08 uses the Da Fit (Moyoung) protocol. One third-party listing names Da Fit; TG08 is not on Gadgetbridge's device list.
-- Anything on the real watch or in Bluefy. All tests so far use the simulated watch in `demo.js`.
+- Any exchange with the real watch. All tests so far use the simulated watch in `demo.js`.
 
 ## Files
-- `protocol.js` framing and encoders, `app.js` Bluetooth and page logic, `demo.js` simulated watch (`?demo`, `?demo=v1|silent|other|mislabeled`).
+- `protocol.js` framing and encoders, `app.js` Bluetooth and page logic, `demo.js` simulated watch (`?demo`, `?demo=v1|silent|other|mislabeled|none`).
 - Tests (5 independent parts, run side by side, about 12 s):
   `uv run --no-project --python 3.12 --with playwright python tests/check.py protocol|v1|v2|odd` and `... shots <out_dir>`
 

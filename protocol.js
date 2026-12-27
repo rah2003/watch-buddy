@@ -4,8 +4,8 @@
   'use strict';
 
   const CMD = {
-    SET_ALARM: 0x11, SET_USER: 0x12, SET_GOAL: 0x16, SET_CLOCK: 0x17, SET_UNITS: 0x1a, SET_RAISE: 0x18,
-    GET_ALARMS: 0x21, GET_GOAL: 0x26, GET_CLOCK: 0x27, GET_RAISE: 0x28, GET_UNITS: 0x2a,
+    SET_ALARM: 0x11, SET_USER: 0x12, SET_GOAL: 0x16, SET_CLOCK: 0x17, SET_UNITS: 0x1a, SET_RAISE: 0x18, SET_LANG: 0x1b,
+    GET_ALARMS: 0x21, GET_GOAL: 0x26, GET_CLOCK: 0x27, GET_RAISE: 0x28, GET_UNITS: 0x2a, GET_LANG: 0x2b,
     SYNC_TIME: 0x31, SLEEP: 0x32, PAST: 0x33, MESSAGE: 0x41, FIND: 0x61, SPO2: 0x6b, HEART: 0x6d, ADVANCED: 0xb9
   };
   const CHUNK = 20; // always a legal BLE write size, whatever MTU the iPad negotiated

@@ -54,7 +54,8 @@ def full(pg, mode):
     eq("sleep", pg.inner_text("#sleeptotal"), "9 h 35 min")
     eq("week days filled", pg.evaluate("[...document.querySelectorAll('#week b')].filter(b=>b.textContent).length"), 3)
     eq("time synced", len(cmds(pg, 0x31)), 1)
-    eq("nothing overwritten on connect", [cmds(pg, c) for c in (0x11, 0x12, 0x16, 0x17, 0x18, 0x1a)], [[]] * 6)
+    eq("nothing overwritten on connect", [cmds(pg, c) for c in (0x11, 0x12, 0x16, 0x17, 0x18, 0x1a, 0x1b)], [[]] * 7)
+    eq("picker hides nothing", pg.evaluate("[demoWatch.request.acceptAllDevices, 'filters' in demoWatch.request]"), [True, False])
     pg.evaluate("demoWatch.walk(2000)"); eq("live steps", pg.inner_text("#goalline"), "Goal reached")
     pg.click("#heartbtn"); pg.wait_for_function("document.getElementById('heart').textContent==='84'")
     eq("other sensor waits", cmds(pg, 0x6b), []); pg.wait_for_timeout(50); eq("heart stopped", cmds(pg, 0x6d), [[0], [255]])
@@ -64,9 +65,9 @@ def full(pg, mode):
     eq("alarms read", pg.evaluate("[...document.querySelectorAll('.alarm input[type=time]')].map(i=>i.value)"), ["07:00", "09:30", "12:00"])
     pg.locator(".alarm .switch").nth(1).click(); pg.wait_for_function("demoWatch.alarms[1][1]===1")
     eq("only that alarm sent", cmds(pg, 0x11), [[1, 1, 1, 9, 30, 0, 0, 127]])
-    pg.click("#settings summary"); pg.wait_for_function("document.getElementById('s-goal').value==='8000'"); pg.fill("#s-name", "Test"); pg.fill("#s-goal", "9000"); pg.select_option("#s-clock", "1"); pg.click("#saveset")
+    pg.click("#settings summary"); pg.wait_for_function("document.getElementById('s-goal').value==='8000'"); pg.fill("#s-name", "Test"); pg.fill("#s-goal", "9000"); pg.select_option("#s-clock", "1"); eq("watch is in French", pg.input_value("#s-lang"), "5"); pg.select_option("#s-lang", "0"); pg.click("#saveset")
     pg.wait_for_function("document.getElementById('say').textContent==='Saved to the watch.'")
-    eq("settings on watch", pg.evaluate("[demoWatch.goal, demoWatch.clock]"), [9000, 1]); eq("no body data unless filled", cmds(pg, 0x12), [])
+    eq("settings on watch", pg.evaluate("[demoWatch.goal, demoWatch.clock, demoWatch.lang]"), [9000, 1, 0]); eq("no body data unless filled", cmds(pg, 0x12), [])
     eq("hello", pg.inner_text("#hello"), "Hi, Test"); eq("write size", pg.evaluate("demoWatch.maxWrite") <= 20, True)
     rep = report(pg); eq("report", ("framing: " + mode in rep, "44 69 6e 6e 65 72" in rep), (True, False))
     pg.evaluate("demoWatch.drop()"); state(pg, "off"); state(pg, "on"); n = len(cmds(pg, 0x31)); eq("reconnected by itself", n, 2)
@@ -75,6 +76,8 @@ def full(pg, mode):
     pg.reload(); eq("remembered", (pg.inner_text("#hello"), pg.inner_text("#steps")), ("Hi, Test", "8,241"))
 
 def odd(pg):
+    connect(pg, "none"); pg.wait_for_selector("#nofind", state="visible"); eq("help after no pick", pg.inner_text("#say"), "No watch picked."); eq("can retry", pg.is_enabled("#again"), True)
+    pg.evaluate("document.documentElement.scrollWidth - innerWidth") and fails.append("help card overflows")
     connect(pg, "mislabeled"); state(pg, "on"); eq("fell back to v2", "framing: v2" in report(pg), True)
     connect(pg, "silent"); state(pg, "mute"); eq("mute notice", pg.is_visible("#mute"), True); eq("tried both", sorted({r[2] for r in pg.evaluate("demoWatch.rx")}), [16, 32])
     connect(pg, "other"); state(pg, "foreign"); eq("foreign notice", pg.is_visible("#foreign"), True); eq("disabled", pg.is_disabled("#find"), True)
@@ -82,6 +85,7 @@ def odd(pg):
 
 def shots(browser):
     out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
+    pg = browser.new_page(viewport={"width": 820, "height": 1180}); connect(pg, "none"); pg.wait_for_selector("#nofind", state="visible"); pg.screenshot(path=str(out / "help.png")); pg.close()
     for name, w, h, dark in (("portrait", 820, 1180, False), ("landscape", 1180, 820, True), ("phone", 390, 844, False)):
         pg = browser.new_page(viewport={"width": w, "height": h}, color_scheme="dark" if dark else "light")
         connect(pg, "v2"); state(pg, "on"); pg.wait_for_function("document.getElementById('sleeptotal').textContent.includes(' h ')")

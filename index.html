@@ -31,7 +31,7 @@ button:disabled{opacity:.45;cursor:default}
 .pair span,.quiet,small{color:var(--soft)}.face small{color:inherit}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:18px}.big{font-size:40px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.big+span{color:var(--soft)}
 .two .card{display:grid;gap:4px;align-content:start}.two button{margin-top:10px}
-#tried{white-space:pre-line;overflow-wrap:anywhere;font-size:15px}#tried:empty{display:none}ol{margin:0;padding-left:24px;display:grid;gap:8px}.row{display:flex;flex-wrap:wrap;gap:10px}
+#tried{white-space:pre-line;overflow-wrap:anywhere;font-size:15px}#tried:empty{display:none}ol{margin:0;padding-left:24px;display:grid;gap:8px}#faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px;margin-top:12px}#faces button{padding:0;min-height:52px;border-radius:16px}#faces button[aria-pressed=true]{background:var(--pink);color:var(--on-pink)}.row{display:flex;flex-wrap:wrap;gap:10px}
 #week{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;text-align:center}
 #week div{height:120px;display:flex;align-items:flex-end;border-bottom:2px solid var(--line)}#week i{display:block;width:70%;margin:0 auto;border-radius:8px 8px 0 0;background:var(--strap)}#week i.met{background:var(--pink)}
 #week b{font-size:13px;height:20px;display:block;font-variant-numeric:tabular-nums}#week span{font-size:14px;color:var(--soft)}
@@ -79,6 +79,7 @@ details summary{font-size:20px;font-weight:600;cursor:pointer;min-height:30px}de
         <div class="pair"><div><b id="dist">0.0</b><span id="distu">miles</span></div><div><b id="kcal">0</b><span>calories</span></div></div>
       </section>
       <section class="card"><h2>Lost it?</h2><div class="row"><button id="find" class="main">Make the watch buzz</button><button id="sync">Refresh steps</button></div></section>
+      <section class="card"><h2>Watch face</h2><p class="quiet" id="facenow"></p><div id="faces"></div></section>
     </div>
     <div class="stack">
       <div class="two">
@@ -108,8 +109,8 @@ details summary{font-size:20px;font-weight:600;cursor:pointer;min-height:30px}de
     </div>
   </div>
 </main>
-<script src="protocol.js?3"></script>
-<script>if (new URLSearchParams(location.search).has('demo')) document.write('<script src="demo.js?3"><\/script>');</script>
-<script src="app.js?3"></script>
+<script src="protocol.js?4"></script>
+<script>if (new URLSearchParams(location.search).has('demo')) document.write('<script src="demo.js?4"><\/script>');</script>
+<script src="app.js?4"></script>
 </body>
 </html>

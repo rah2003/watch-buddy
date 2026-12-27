@@ -6,7 +6,7 @@
   const speaks = mode === 'v1' ? 1 : 2;
   const uuid = n => typeof n === 'number' ? '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb' : n;
   const missing = m => Object.assign(new Error(m), { name: 'NotFoundError' });
-  const S = window.demoWatch = { rx: [], commands: [], maxWrite: 0, steps: 6240, goal: 8000, clock: 0, units: 1, raise: 1, lang: 5,
+  const S = window.demoWatch = { rx: [], commands: [], maxWrite: 0, steps: 6240, goal: 8000, clock: 0, units: 1, raise: 1, lang: 5, face: 2,
     alarms: [[0, 1, 2, 7, 0, 0, 0, 62], [1, 0, 1, 9, 30, 0, 0, 127], [2, 0, 1, 12, 0, 0, 0, 127]], mode };
 
   class Ch extends EventTarget {
@@ -54,6 +54,8 @@
     if (cmd === 0x1a) S.units = a[0];
     if (cmd === 0x28) reply(cmd, [S.raise]);
     if (cmd === 0x18) S.raise = a[0];
+    if (cmd === 0x29) reply(cmd, [S.face]);
+    if (cmd === 0x19 && a[0] >= 1 && a[0] <= 7) S.face = a[0]; // this pretend watch has 7 faces
     if (cmd === 0x2b) reply(cmd, [S.lang, 0xff, 0x0f, 0, 0]);
     if (cmd === 0x1b) S.lang = a[0];
     if (cmd === 0x21) reply(cmd, S.alarms.flat());
@@ -72,6 +74,7 @@
     async getPrimaryService(id) { const k = uuid(id); if (!services[k]) throw missing('no service'); return svc(k, services[k]); } };
   device.name = 'TG08'; device.gatt = gatt;
   S.walk = n => { S.steps += n; stepCh.emit(day(S.steps)); };
+  S.turnFace = n => { S.face = n; reply(0x29, [n]); };
   S.drop = () => gatt.disconnect();
   Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { async requestDevice(o) { S.request = o; (S.requests = S.requests || []).push(o); if (mode === 'none') { await new Promise(r => setTimeout(r, 1100)); throw 'User cancelled'; } if (mode === 'refuse' || (mode === 'picky' && o.acceptAllDevices)) throw mode === 'refuse' ? {} : undefined; return device; } } });
 })();

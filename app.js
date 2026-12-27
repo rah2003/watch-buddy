@@ -1,12 +1,12 @@
 (function () {
   'use strict';
   const { CMD } = Moy, $ = id => document.getElementById(id);
-  const BUILD = '2026-12-26c';
+  const BUILD = '2026-12-26d';
   const DEMO = new URLSearchParams(location.search).has('demo');
 
   // ---------- saved on this iPad only ----------
   const KEY = DEMO ? 'watch-buddy-demo' : 'watch-buddy';
-  const store = Object.assign({ name: '', goal: 8000, units: 1, clock: 0, raise: null, lang: null, days: {}, sleep: null, heart: null, spo2: null, body: null }, load());
+  const store = Object.assign({ name: '', goal: 8000, units: 1, clock: 0, raise: null, lang: null, noFace: [], days: {}, sleep: null, heart: null, spo2: null, body: null }, load());
   function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
   function save() {
     const keep = Object.keys(store.days).sort().slice(-60);
@@ -133,7 +133,7 @@
     info.framing = 'v' + version;
     setState('on'); say('');
     await send(CMD.SYNC_TIME, Moy.encodeTime(new Date()));
-    for (const c of [CMD.GET_CLOCK, CMD.GET_UNITS, CMD.GET_RAISE, CMD.GET_LANG, CMD.GET_ALARMS]) await send(c);
+    for (const c of [CMD.GET_CLOCK, CMD.GET_UNITS, CMD.GET_RAISE, CMD.GET_LANG, CMD.GET_FACE, CMD.GET_ALARMS]) await send(c);
     await refresh();
   }
 
@@ -175,7 +175,7 @@
 
   function closeLink() { if (link) { link.off.forEach(f => f()); link = null; } stopMeasuring(); }
   async function dropped() {
-    note('disconnected'); closeLink(); alarms = []; setState('off');
+    note('disconnected'); closeLink(); alarms = []; face = null; setState('off');
     if (userLeft || busy) return;
     for (const wait of [1500, 4000, 8000]) {
       say('Lost the watch. Looking for it again.');
@@ -193,6 +193,7 @@
     else if (cmd === CMD.GET_UNITS && b.length) store.units = b[0];
     else if (cmd === CMD.GET_RAISE && b.length) store.raise = b[0];
     else if (cmd === CMD.GET_LANG && b.length) { store.lang = b[0]; if ($('settings').open) $('s-lang').value = b[0]; }
+    else if (cmd === CMD.GET_FACE && b.length) { face = b[0]; faceHeard.splice(0).forEach(f => f(face)); return renderFaces(); } // also sent when the face is changed on the watch
     else if (cmd === CMD.HEART) return gotReading('heart', b[0]);
     else if (cmd === CMD.SPO2) return gotReading('spo2', b[0]);
     else if (cmd === CMD.PAST && (b[0] === 1 || b[0] === 2)) return gotSteps(b[0], b.slice(1));
@@ -231,7 +232,7 @@
   // ---------- drawing ----------
   let talkTimer;
   function say(t, ms) { clearTimeout(talkTimer); $('say').textContent = t; if (ms) talkTimer = setTimeout(() => { $('say').textContent = ''; }, ms); }
-  function setState(s) { state = s; render(); renderAlarms(); }
+  function setState(s) { state = s; render(); renderAlarms(); renderFaces(); }
   const miles = () => store.units === 1;
   const dist = m => miles() ? (m / 1609.34).toFixed(1) : (m / 1000).toFixed(1);
   const clock = (h, m) => store.clock === 1 ? `${h}:${String(m).padStart(2, '0')}` : `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
@@ -281,6 +282,34 @@
     if (fresh) for (const k of ['deep', 'light', 'rem', 'awake']) { $('sl-' + k).style.flexGrow = s[k]; $('sl-' + k).hidden = !s[k]; $('k-' + k).textContent = hm(s[k]); }
   }
   const DAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'], FULL = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  // ---------- watch faces ----------
+  let face = null, faceBusy = false; const faceHeard = [];
+  function renderFaces() {
+    const list = [...Array(11)].map((_, i) => i + 1);
+    if (face != null && !list.includes(face)) list.push(face); // one added from elsewhere
+    $('facenow').textContent = state !== 'on' ? 'Connect the watch to change its face.' : face == null ? 'Tap a number and watch it change.' : `Showing face ${face}. Tap a number to change it.`;
+    $('faces').replaceChildren(...list.map(n => {
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: n, disabled: state !== 'on' || faceBusy || store.noFace.includes(n) });
+      b.setAttribute('aria-label', 'Watch face ' + n); b.setAttribute('aria-pressed', String(n === face));
+      b.onclick = () => setFace(n);
+      return b;
+    }));
+  }
+  async function setFace(n) {
+    if (faceBusy) return;
+    faceBusy = true; renderFaces();
+    try {
+      await send(CMD.SET_FACE, [n]);
+      await new Promise(r => setTimeout(r, 600)); // let it redraw before asking what it shows
+      const answer = new Promise(r => { faceHeard.push(r); setTimeout(() => r(null), 2500); });
+      await send(CMD.GET_FACE);
+      const got = await answer;
+      if (got === n) say(`Face ${n} is on the watch.`, 3000);
+      else if (got === null) say('Sent. Check the watch to see if it changed.', 4000);
+      else { store.noFace = [...new Set([...store.noFace, n])]; save(); say(`This watch has no face ${n}.`, 4000); }
+    } catch (e) { note(explain(e)); say('The watch did not hear that. Try again.'); }
+    faceBusy = false; renderFaces();
+  }
   function renderAlarms() {
     const box = $('alarms');
     if (state !== 'on') { box.replaceChildren(Object.assign(document.createElement('p'), { className: 'quiet', textContent: 'Connect the watch to see its alarms.' })); return; }
@@ -363,5 +392,5 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); refresh(); } });
 
   $('demo').hidden = !DEMO; $('nobt').hidden = !!navigator.bluetooth;
-  render(); renderAlarms();
+  render(); renderAlarms(); renderFaces();
 })();

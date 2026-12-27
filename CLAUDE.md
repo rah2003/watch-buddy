@@ -18,7 +18,7 @@ Plain static files, no build step, no server side, no accounts. Readings stay in
 - 2026-12-26 second try: Bluefy rejected requestDevice with a value that has no `.message`. The page now shows the raw reason and steps through five kinds of search. The watch's own screen said Not Paired at the time.
 
 ## NOT yet verified
-- Any exchange with the real watch. All tests so far use the simulated watch in `demo.js`.
+- Which of the page's functions work on the real watch (it connected; individual functions not yet reported). All tests so far use the simulated watch in `demo.js`.
 
 ## Files
 - `protocol.js` framing and encoders, `app.js` Bluetooth and page logic, `demo.js` simulated watch (`?demo`, `?demo=v1|silent|other|mislabeled|none`).
@@ -27,6 +27,7 @@ Plain static files, no build step, no server side, no accounts. Readings stay in
 
 ## Status and next steps
 - 2026-12-26: built, passes against the simulated watch. Published with GitHub Pages: https://rah2003.github.io/watch-buddy/
-- Next: first connection to the real watch. If it shows "different system" or "isn't answering", use Copy report.
+- 2026-12-26 about 9:30 PM: the real watch connected from the iPad in Bluefy with build 2026-12-26c. Which search found it is not known.
+- Next: confirm each function on the real watch, starting with the 12 hour clock and language settings.
 - Left out: weather, watch faces, workout history, blood pressure.
 - Keep names out of the repo; the wearer's name is typed in Settings and stays on the iPad.

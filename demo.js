@@ -1,5 +1,5 @@
 // A pretend watch, loaded only with ?demo. Used for previewing the page and by the tests.
-// ?demo=v2 (newer framing), v1 (older framing), mislabeled (claims older framing, speaks newer), silent (never answers), other (a different kind of watch), none (nothing picked)
+// ?demo=v2 (newer framing), v1 (older framing), mislabeled (claims older framing, speaks newer), silent (never answers), other (a different kind of watch), none (nothing picked, rejects with a string), picky (only filtered searches work), refuse (no search works)
 (function () {
   'use strict';
   const mode = new URLSearchParams(location.search).get('demo') || 'v2';
@@ -73,5 +73,5 @@
   device.name = 'TG08'; device.gatt = gatt;
   S.walk = n => { S.steps += n; stepCh.emit(day(S.steps)); };
   S.drop = () => gatt.disconnect();
-  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { async requestDevice(o) { S.request = o; if (mode === 'none') throw missing('User cancelled'); return device; } } });
+  Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { async requestDevice(o) { S.request = o; (S.requests = S.requests || []).push(o); if (mode === 'none') { await new Promise(r => setTimeout(r, 1100)); throw 'User cancelled'; } if (mode === 'refuse' || (mode === 'picky' && o.acceptAllDevices)) throw mode === 'refuse' ? {} : undefined; return device; } } });
 })();

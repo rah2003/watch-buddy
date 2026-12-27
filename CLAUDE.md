@@ -15,6 +15,7 @@ Plain static files, no build step, no server side, no accounts. Readings stay in
 
 - The QR code on this watch's setup screen is a Da Fit (Moyoung) download link, so the protocol family is right. TG08 is not on Gadgetbridge's device list.
 - 2026-12-26 first try in Bluefy: page loads, picker opens, watch not listed. The picker was filtered (service 0xFEEA or name TG08/TRAUSI); it now lists everything. Cause not confirmed yet.
+- 2026-12-26 second try: Bluefy rejected requestDevice with a value that has no `.message`. The page now shows the raw reason and steps through five kinds of search. The watch's own screen said Not Paired at the time.
 
 ## NOT yet verified
 - Any exchange with the real watch. All tests so far use the simulated watch in `demo.js`.

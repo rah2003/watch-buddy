@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   const { CMD } = Moy, $ = id => document.getElementById(id);
-  const BUILD = '2026-12-26b';
+  const BUILD = '2026-12-26c';
   const DEMO = new URLSearchParams(location.search).has('demo');
 
   // ---------- saved on this iPad only ----------
@@ -23,22 +23,58 @@
   let device = null, link = null, version = 2, alarms = [], userLeft = false, busy = false;
   let state = 'off'; // off | connecting | on | mute | foreign
 
-  const EXTRA = [0x180a, 0x180f, 0x180d, 0xfeea, 0xfee7, 0xfff0, 0xffd0, 0xae00, 0x55ff, 0x56ff, '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
+  // Full-length ids everywhere: Bluefy is not Chrome, and short numbers are one more thing it could trip on.
+  const U = n => `0000${n.toString(16).padStart(4, '0')}-0000-1000-8000-00805f9b34fb`;
+  const CORE = [0xfeea, 0x180a, 0x180f, 0x180d].map(U);
+  const EXTRA = [...CORE, ...[0xfee7, 0xfff0, 0xffd0, 0xae00, 0x55ff, 0x56ff].map(U), '6e400001-b5a3-f393-e0a9-e50e24dcca9e'];
+  const SEARCHES = [
+    ['all, many services', { acceptAllDevices: true, optionalServices: EXTRA }],
+    ['all, core services', { acceptAllDevices: true, optionalServices: CORE }],
+    ['by service', { filters: [{ services: [U(0xfeea)] }], optionalServices: CORE }],
+    ['by name', { filters: [{ namePrefix: 'TG' }], optionalServices: CORE }],
+    ['all, nothing else', { acceptAllDevices: true }]
+  ];
+  // Bluefy can reject with a plain string or an odd object instead of an Error.
+  function explain(e) {
+    if (e == null) return 'no reason given';
+    if (typeof e !== 'object') return String(e);
+    const t = [e.name, e.message].filter(Boolean).join(': ');
+    if (t) return t;
+    try { const j = JSON.stringify(e); if (j && j !== '{}') return j; } catch { /* fall through */ }
+    return String(e);
+  }
+  // Runs one search. A refusal in under a second means no list was ever shown, so move on to the next kind.
+  async function pick(from) {
+    const tried = [];
+    for (let i = from; i < SEARCHES.length; i++) {
+      const [label, options] = SEARCHES[i], t0 = Date.now();
+      note('search ' + (i + 1) + ' (' + label + ')');
+      try { const d = await navigator.bluetooth.requestDevice(options); if (!d) throw 'returned nothing'; return { device: d }; }
+      catch (e) {
+        const ms = Date.now() - t0, line = `Search ${i + 1} (${label}): ${explain(e)}, after ${(ms / 1000).toFixed(1)} s`;
+        note(line); tried.push(line);
+        if (ms >= 1000) return { tried, next: (i + 1) % SEARCHES.length, shown: true };
+      }
+    }
+    return { tried, next: 0, shown: false };
+  }
+  let nextSearch = 0;
 
   async function connect(pickAgain) {
     if (busy) return;
     if (!navigator.bluetooth) { $('nobt').hidden = false; $('nobt').scrollIntoView({ behavior: 'smooth' }); return; }
     if (pickAgain || !device) {
-      try {
-        // No filter on purpose: the watch may not announce its service or a name we know, and a filter would hide it.
-        say('Pick TG08 from the list. It can take a few seconds to appear.');
-        device = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: EXTRA });
-      } catch (e) {
-        note('picker: ' + e.name + ' ' + e.message);
-        say(e.name === 'NotFoundError' || e.name === 'AbortError' ? 'No watch picked.' : 'Bluetooth problem: ' + e.message);
+      say('Pick TG08 from the list. It can take a few seconds to appear.');
+      busy = true;
+      const r = await pick(nextSearch).finally(() => { busy = false; });
+      if (!r.device) {
+        nextSearch = r.next;
+        $('tried').textContent = r.tried.join('\n');
+        say(r.shown ? 'No watch picked. Search again looks a different way.' : 'This browser refused every search.');
         help(true);
         return;
       }
+      nextSearch = 0; device = r.device;
       help(false);
       device.removeEventListener('gattserverdisconnected', dropped);
       device.addEventListener('gattserverdisconnected', dropped);
@@ -57,7 +93,7 @@
       await start(server);
       return true;
     } catch (e) {
-      note('connect failed: ' + e.name + ' ' + e.message);
+      note('connect failed: ' + explain(e)); $('tried').textContent = 'Connecting: ' + explain(e);
       setState('off'); say('Could not connect. Wake the watch, hold it near the iPad and try again.');
       return false;
     } finally { busy = false; }
@@ -66,28 +102,28 @@
   async function start(server) {
     closeLink();
     const s = link = { server, off: [], queue: Promise.resolve(), waiters: [], heard: false, out: null, steps: null, battery: null };
-    const text = async (svc, c) => { try { const v = await (await svc.getCharacteristic(c)).readValue(); return new TextDecoder().decode(v).replace(/\0/g, '').trim(); } catch { return ''; } };
-    try { info.services = (await server.getPrimaryServices()).map(x => x.uuid); } catch (e) { info.services = ['could not list: ' + e.message]; }
+    const text = async (svc, c) => { try { const v = await (await svc.getCharacteristic(U(c))).readValue(); return new TextDecoder().decode(v).replace(/\0/g, '').trim(); } catch { return ''; } };
+    try { info.services = (await server.getPrimaryServices()).map(x => x.uuid); } catch (e) { info.services = ['could not list: ' + explain(e)]; }
     info.name = device.name || '';
     try {
-      const di = await server.getPrimaryService(0x180a);
+      const di = await server.getPrimaryService(U(0x180a));
       info.maker = await text(di, 0x2a29); info.model = await text(di, 0x2a24); info.firmware = await text(di, 0x2a28) || await text(di, 0x2a26);
     } catch { info.maker = info.model = info.firmware = ''; }
     note('maker=' + info.maker + ' model=' + info.model + ' fw=' + info.firmware);
 
     let svc;
-    try { svc = await server.getPrimaryService(0xfeea); } catch { setState('foreign'); say(''); renderDetails(); return; }
-    const inn = await svc.getCharacteristic(0xfee3);
-    s.out = await svc.getCharacteristic(0xfee2);
+    try { svc = await server.getPrimaryService(U(0xfeea)); } catch { setState('foreign'); say(''); renderDetails(); return; }
+    const inn = await svc.getCharacteristic(U(0xfee3));
+    s.out = await svc.getCharacteristic(U(0xfee2));
     const join = new Moy.Reassembler();
     await listen(s, inn, v => {
       note('< ' + Moy.hex(v));
       const p = join.push(v);
       if (p) { s.heard = true; s.waiters.splice(0).forEach(f => f()); handle(p.cmd, p.payload); }
     });
-    try { s.steps = await svc.getCharacteristic(0xfee1); await listen(s, s.steps, v => gotSteps(0, v)); } catch (e) { note('steps: ' + e.message); }
-    try { s.battery = await (await server.getPrimaryService(0x180f)).getCharacteristic(0x2a19); await listen(s, s.battery, gotBattery); } catch (e) { note('battery: ' + e.message); }
-    try { const hr = await (await server.getPrimaryService(0x180d)).getCharacteristic(0x2a37); await listen(s, hr, v => { const bpm = v[0] & 1 ? v[1] | (v[2] << 8) : v[1]; if (measuring === 'heart') gotReading('heart', bpm); }); } catch { /* most of these watches do not use it */ }
+    try { s.steps = await svc.getCharacteristic(U(0xfee1)); await listen(s, s.steps, v => gotSteps(0, v)); } catch (e) { note('steps: ' + explain(e)); }
+    try { s.battery = await (await server.getPrimaryService(U(0x180f))).getCharacteristic(U(0x2a19)); await listen(s, s.battery, gotBattery); } catch (e) { note('battery: ' + explain(e)); }
+    try { const hr = await (await server.getPrimaryService(U(0x180d))).getCharacteristic(U(0x2a37)); await listen(s, hr, v => { const bpm = v[0] & 1 ? v[1] | (v[2] << 8) : v[1]; if (measuring === 'heart') gotReading('heart', bpm); }); } catch { /* most of these watches do not use it */ }
 
     // Two header styles exist. Start with the one the watch claims, and try the other if it stays quiet.
     version = /V2/i.test(info.maker) ? 2 : /^MOYOUNG/i.test(info.maker) ? 1 : 2;
@@ -109,7 +145,7 @@
   }
   async function answers(s) {
     const heard = new Promise(r => { s.waiters.push(() => r(true)); setTimeout(() => r(s.heard), 2500); });
-    try { await send(CMD.GET_GOAL); } catch (e) { note('write: ' + e.message); }
+    try { await send(CMD.GET_GOAL); } catch (e) { note('write: ' + explain(e)); }
     return heard;
   }
 
@@ -131,9 +167,9 @@
 
   async function refresh() {
     const s = link; if (!s || state !== 'on') return;
-    try { if (s.steps) gotSteps(0, bytes(await s.steps.readValue())); } catch (e) { note('read steps: ' + e.message); }
-    try { if (s.battery) gotBattery(bytes(await s.battery.readValue())); } catch (e) { note('read battery: ' + e.message); }
-    try { await send(CMD.PAST, [1]); await send(CMD.PAST, [2]); await send(CMD.SLEEP); } catch (e) { note('sync: ' + e.message); }
+    try { if (s.steps) gotSteps(0, bytes(await s.steps.readValue())); } catch (e) { note('read steps: ' + explain(e)); }
+    try { if (s.battery) gotBattery(bytes(await s.battery.readValue())); } catch (e) { note('read battery: ' + explain(e)); }
+    try { await send(CMD.PAST, [1]); await send(CMD.PAST, [2]); await send(CMD.SLEEP); } catch (e) { note('sync: ' + explain(e)); }
   }
   const bytes = v => new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
 
@@ -179,7 +215,7 @@
     if (measuring) return;
     measuring = kind; render(); say('Measuring. Keep the watch snug and your arm still for about 30 seconds.');
     timer = setTimeout(() => { const k = measuring; stopMeasuring(true); render(); if (k) say('No reading this time. Tighten the strap a little and try again.'); }, 75000);
-    try { await send(kind === 'heart' ? CMD.HEART : CMD.SPO2, [0]); } catch (e) { note(e.message); stopMeasuring(); render(); say('The watch did not hear that. Try again.'); }
+    try { await send(kind === 'heart' ? CMD.HEART : CMD.SPO2, [0]); } catch (e) { note(explain(e)); stopMeasuring(); render(); say('The watch did not hear that. Try again.'); }
   }
   function stopMeasuring(tell) {
     const k = measuring; clearTimeout(timer); measuring = null;
@@ -278,10 +314,10 @@
       if (!(link && link.newAlarms)) await send(CMD.SET_ALARM, p);
       await send(CMD.ADVANCED, [0x05, 0x00, ...p]);
       say('Alarm sent to the watch.', 3000);
-    } catch (e) { note(e.message); say('The alarm did not reach the watch. Try again.'); }
+    } catch (e) { note(explain(e)); say('The alarm did not reach the watch. Try again.'); }
   }
   function report() {
-    return [`Watch Buddy report${DEMO ? ' (DEMO)' : ''}`, `page: ${BUILD}`, `state: ${state}`, `browser: ${navigator.userAgent}`,
+    return [`Watch Buddy report${DEMO ? ' (DEMO)' : ''}`, `page: ${BUILD}`, `state: ${state}`, `browser: ${navigator.userAgent}`, `bluetooth features: ${['getAvailability', 'getDevices', 'requestLEScan'].filter(k => navigator.bluetooth && typeof navigator.bluetooth[k] === 'function').join(', ') || 'basic'}`,
       ...['name', 'maker', 'model', 'firmware', 'framing', 'battery'].map(k => `${k}: ${info[k] ?? ''}`), `services: ${(info.services || []).join(', ')}`, '', ...log].join('\n');
   }
   function renderDetails() { $('report').textContent = report(); }
@@ -295,7 +331,7 @@
   $('sync').onclick = async () => { await refresh(); say('Up to date.', 2500); };
   $('msgform').onsubmit = async e => {
     e.preventDefault(); const t = $('msg').value.trim(); if (!t) return;
-    try { await send(CMD.MESSAGE, Moy.encodeMessage(store.name || 'Watch Buddy', t)); $('msg').value = ''; say('Message sent to the watch.', 3000); } catch (x) { note(x.message); say('The message did not go through. Try again.'); }
+    try { await send(CMD.MESSAGE, Moy.encodeMessage(store.name || 'Watch Buddy', t)); $('msg').value = ''; say('Message sent to the watch.', 3000); } catch (x) { note(explain(x)); say('The message did not go through. Try again.'); }
   };
   $('settings').addEventListener('toggle', () => { if ($('settings').open) fillSettings(); });
   function fillSettings() {
@@ -315,7 +351,7 @@
       const lang = $('s-lang').value; if (lang !== '' && +lang !== store.lang) { await send(CMD.SET_LANG, [+lang]); store.lang = +lang; save(); }
       if (b.ft && b.lb && b.age && b.sex !== null) await send(CMD.SET_USER, [Math.round((b.ft * 12 + (b.in || 0)) * 2.54), Math.round(b.lb * 0.45359), b.age, b.sex].map(x => Math.min(255, x)));
       renderAlarms(); say('Saved to the watch.', 3000);
-    } catch (x) { note(x.message); say('Some settings did not reach the watch. Try again.'); }
+    } catch (x) { note(explain(x)); say('Some settings did not reach the watch. Try again.'); }
   };
   $('details').addEventListener('toggle', renderDetails);
   $('copy').onclick = async () => {

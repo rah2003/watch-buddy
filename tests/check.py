@@ -76,8 +76,10 @@ def full(pg, mode):
     pg.reload(); eq("remembered", (pg.inner_text("#hello"), pg.inner_text("#steps")), ("Hi, Test", "8,241"))
 
 def odd(pg):
-    connect(pg, "none"); pg.wait_for_selector("#nofind", state="visible"); eq("help after no pick", pg.inner_text("#say"), "No watch picked."); eq("can retry", pg.is_enabled("#again"), True)
+    connect(pg, "none"); pg.wait_for_selector("#nofind", state="visible"); eq("help after no pick", pg.inner_text("#say"), "No watch picked. Search again looks a different way."); eq("reason shown", "User cancelled" in pg.inner_text("#tried"), True); pg.click("#again"); pg.wait_for_function("document.getElementById('tried').textContent.startsWith('Search 2')"); eq("can retry", pg.is_enabled("#again"), True)
     pg.evaluate("document.documentElement.scrollWidth - innerWidth") and fails.append("help card overflows")
+    connect(pg, "picky"); state(pg, "on"); eq("moved on to a search that works", pg.evaluate("demoWatch.requests.length"), 3); eq("help hidden", pg.is_visible("#nofind"), False)
+    connect(pg, "refuse"); pg.wait_for_selector("#nofind", state="visible"); eq("all refused", (pg.inner_text("#say"), pg.inner_text("#tried").count("Search "), "undefined" in pg.inner_text("#tried")), ("This browser refused every search.", 5, False))
     connect(pg, "mislabeled"); state(pg, "on"); eq("fell back to v2", "framing: v2" in report(pg), True)
     connect(pg, "silent"); state(pg, "mute"); eq("mute notice", pg.is_visible("#mute"), True); eq("tried both", sorted({r[2] for r in pg.evaluate("demoWatch.rx")}), [16, 32])
     connect(pg, "other"); state(pg, "foreign"); eq("foreign notice", pg.is_visible("#foreign"), True); eq("disabled", pg.is_disabled("#find"), True)

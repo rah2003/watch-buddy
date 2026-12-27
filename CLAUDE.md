@@ -17,13 +17,16 @@ Plain static files, no build step, no server side, no accounts. Readings stay in
 - 2026-12-26 first try in Bluefy: page loads, picker opens, watch not listed. The picker was filtered (service 0xFEEA or name TG08/TRAUSI); it now lists everything. Cause not confirmed yet.
 - 2026-12-26 second try: Bluefy rejected requestDevice with a value that has no `.message`. The page now shows the raw reason and steps through five kinds of search. The watch's own screen said Not Paired at the time.
 
+- Moyoung publishes an official iOS SDK (github.com/moyoung-dev/watch-sdk-ios, 3.20.0, 2026-12-24). Free to use inside an app, no reverse engineering, no standalone redistribution. Has screen timeout (`sendAutoLockTime`). Do not derive web page commands from it.
+- Roadmap: PLAN.md (2026-12-26).
+
 ## NOT yet verified
 - Which of the page's functions work on the real watch (it connected; individual functions not yet reported). All tests so far use the simulated watch in `demo.js`.
 
 ## Files
 - `protocol.js` framing and encoders, `app.js` Bluetooth and page logic, `demo.js` simulated watch (`?demo`, `?demo=v1|silent|other|mislabeled|none`).
-- Tests (5 independent parts, run side by side, about 12 s):
-  `uv run --no-project --python 3.12 --with playwright python tests/check.py protocol|v1|v2|odd` and `... shots <out_dir>`
+- Tests (6 independent parts, run side by side, about 20 s):
+  `uv run --no-project --python 3.12 --with playwright python tests/check.py protocol|v1|v2|odd|wizard` and `... shots <out_dir>`
 
 ## Status and next steps
 - 2026-12-26: built, passes against the simulated watch. Published with GitHub Pages: https://rah2003.github.io/watch-buddy/
@@ -31,5 +34,6 @@ Plain static files, no build step, no server side, no accounts. Readings stay in
 - Next: confirm each function on the real watch, starting with the 12 hour clock and language settings.
 - 2026-12-26: watch face switcher added (0x19 set, 0x29 query, faces 1 to 11). Numbers the watch does not accept are remembered and disabled. Not tried on the real watch yet.
 - Unclear: raise-to-wake (0x18/0x28) polarity. Gadgetbridge encodes 1 = on but one of its log lines treats 0 as on. Check on the watch.
+- 2026-12-26: Stage 1 of PLAN.md built: "Test my watch" card (29 read-only queries, 12 guided tests, settings restored after each and after a dropout). Waiting for the real watch's report.
 - Left out: weather, uploading watch faces, workout history, blood pressure.
 - Keep names out of the repo; the wearer's name is typed in Settings and stays on the iPad.

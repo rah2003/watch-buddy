@@ -56,6 +56,11 @@
     if (cmd === 0x18) S.raise = a[0];
     if (cmd === 0x29) reply(cmd, [S.face]);
     if (cmd === 0x19 && a[0] >= 1 && a[0] <= 7) S.face = a[0]; // this pretend watch has 7 faces
+    if (cmd === 0x81 || cmd === 0x82) reply(cmd, [5, 40, 1, 164]);
+    if (cmd === 0x83) reply(cmd, [60, 100, 9, 18]);
+    if (cmd === 0xa4 || cmd === 0x2d) reply(cmd, [0]);
+    if (cmd === 0x37) reply(cmd, new Array(72).fill(0));
+    if (cmd === 0xb9 && a[0] === 0x11) reply(cmd, [0x11, 3, 0, 40]);
     if (cmd === 0x2b) reply(cmd, [S.lang, 0xff, 0x0f, 0, 0]);
     if (cmd === 0x1b) S.lang = a[0];
     if (cmd === 0x21) reply(cmd, S.alarms.flat());

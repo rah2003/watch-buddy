@@ -1,12 +1,12 @@
 (function () {
   'use strict';
   const { CMD } = Moy, $ = id => document.getElementById(id);
-  const BUILD = '2026-12-26d';
+  const BUILD = '2026-12-26e';
   const DEMO = new URLSearchParams(location.search).has('demo');
 
   // ---------- saved on this iPad only ----------
   const KEY = DEMO ? 'watch-buddy-demo' : 'watch-buddy';
-  const store = Object.assign({ name: '', goal: 8000, units: 1, clock: 0, raise: null, lang: null, noFace: [], days: {}, sleep: null, heart: null, spo2: null, body: null }, load());
+  const store = Object.assign({ name: '', goal: 8000, units: 1, clock: 0, raise: null, lang: null, noFace: [], days: {}, sleep: null, heart: null, spo2: null, body: null, check: null, undo: null }, load());
   function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } }
   function save() {
     const keep = Object.keys(store.days).sort().slice(-60);
@@ -17,7 +17,7 @@
 
   // ---------- log for troubleshooting ----------
   const log = [], info = {};
-  function note(s) { log.push(new Date().toTimeString().slice(0, 8) + ' ' + s); if (log.length > 400) log.shift(); if ($('details').open) renderDetails(); }
+  function note(s) { log.push(new Date().toTimeString().slice(0, 8) + ' ' + s); if (log.length > 900) log.shift(); if ($('details').open) renderDetails(); }
 
   // ---------- Bluetooth ----------
   let device = null, link = null, version = 2, alarms = [], userLeft = false, busy = false;
@@ -101,7 +101,7 @@
 
   async function start(server) {
     closeLink();
-    const s = link = { server, off: [], queue: Promise.resolve(), waiters: [], heard: false, out: null, steps: null, battery: null };
+    const s = link = { server, off: [], queue: Promise.resolve(), waiters: [], heard: false, got: new Set(), out: null, steps: null, battery: null };
     const text = async (svc, c) => { try { const v = await (await svc.getCharacteristic(U(c))).readValue(); return new TextDecoder().decode(v).replace(/\0/g, '').trim(); } catch { return ''; } };
     try { info.services = (await server.getPrimaryServices()).map(x => x.uuid); } catch (e) { info.services = ['could not list: ' + explain(e)]; }
     info.name = device.name || '';
@@ -133,6 +133,7 @@
     info.framing = 'v' + version;
     setState('on'); say('');
     await send(CMD.SYNC_TIME, Moy.encodeTime(new Date()));
+    if (store.undo) await putBack(); // a test was cut short last time
     for (const c of [CMD.GET_CLOCK, CMD.GET_UNITS, CMD.GET_RAISE, CMD.GET_LANG, CMD.GET_FACE, CMD.GET_ALARMS]) await send(c);
     await refresh();
   }
@@ -188,6 +189,8 @@
 
   // ---------- things the watch tells us ----------
   function handle(cmd, b) {
+    if (link) link.got.add(cmd);
+    if (probing) probing(cmd, b);
     if (cmd === CMD.GET_GOAL) { const g = Moy.decodeGoal(b); if (g) store.goal = g; }
     else if (cmd === CMD.GET_CLOCK && b.length) store.clock = b[0];
     else if (cmd === CMD.GET_UNITS && b.length) store.units = b[0];
@@ -232,7 +235,7 @@
   // ---------- drawing ----------
   let talkTimer;
   function say(t, ms) { clearTimeout(talkTimer); $('say').textContent = t; if (ms) talkTimer = setTimeout(() => { $('say').textContent = ''; }, ms); }
-  function setState(s) { state = s; render(); renderAlarms(); renderFaces(); }
+  function setState(s) { state = s; render(); renderAlarms(); renderFaces(); renderCheck(); }
   const miles = () => store.units === 1;
   const dist = m => miles() ? (m / 1609.34).toFixed(1) : (m / 1000).toFixed(1);
   const clock = (h, m) => store.clock === 1 ? `${h}:${String(m).padStart(2, '0')}` : `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
@@ -345,9 +348,135 @@
       say('Alarm sent to the watch.', 3000);
     } catch (e) { note(explain(e)); say('The alarm did not reach the watch. Try again.'); }
   }
+  // ---------- test my watch ----------
+  // Part 1 only asks questions. Part 2 does one thing at a time and a person says whether it worked.
+  const PROBES = [
+    ['Step goal', 0x26], ['Clock format', 0x27], ['Raise to wake', 0x28], ['Watch face', 0x29], ['Units', 0x2a], ['Language', 0x2b],
+    ['Alarms', 0x21], ['Other notifications', 0x2c], ['Move reminder', 0x2d], ['Move reminder hours', 0x83], ['Quiet hours', 0x81], ['Raise to wake hours', 0x82],
+    ['Battery saver', 0xa4], ['Automatic heart rate', 0x2f], ['Heart rate history', 0x35, [0]], ['Heart rate by minute', 0x36, [0]],
+    ['Sleep last night', 0x32], ['Steps yesterday', 0x33, [1]], ['Steps 2 days ago', 0x33, [2]], ['Sleep yesterday', 0x33, [3]], ['Sleep 2 days ago', 0x33, [4]],
+    ['Steps by time of day', 0x59, [0]], ['Recent workouts', 0x37], ['Workout list', 0xb2, [0]], ['Stress', 0xb9, [0x11, 3, 0]],
+    ['Faces supported', 0x84], ['Face layout', 0x39], ['Watch screens', 0x25], ['Edition', 0x2e]
+  ].map(([name, cmd, args]) => ({ name, cmd, args: args || [] }));
+  let probing = null, running = false, acted = false, acting = false;
+  const pause = ms => new Promise(r => setTimeout(r, ms));
+  const got = cmd => !!(link && link.got.has(cmd));
+
+  async function runProbes() {
+    const found = {}; let wake = () => {};
+    probing = (cmd, b) => {
+      const p = PROBES.find(p => p.cmd === cmd && (cmd === 0x33 || cmd === 0xb9 ? b[0] === p.args[0] : true));
+      if (p && !(p.name in found)) { found[p.name] = b.length ? Moy.hex(b.slice(0, 24)) + (b.length > 24 ? ` (+${b.length - 24} more)` : '') : 'empty'; wake(p.name); }
+    };
+    try {
+      for (let i = 0; i < PROBES.length; i++) {
+        const p = PROBES[i]; $('c-text').textContent = `Asking the watch what it can do: ${i + 1} of ${PROBES.length}. This changes nothing on it.`;
+        if (p.name in found) continue;
+        const reply = new Promise(r => { wake = n => { if (n === p.name) r(); }; });
+        await send(p.cmd, p.args); await Promise.race([reply, pause(DEMO ? 250 : 1200)]);
+      }
+      await pause(1500); // slow answers still count
+    } finally { probing = null; }
+    return found;
+  }
+
+  const alarmPackets = p => [...(link && link.newAlarms ? [] : [[CMD.SET_ALARM, p]]), [CMD.ADVANCED, [0x05, 0x00, ...p]]];
+  let ringAt = '', clockTo = 1, faceTo = 1;
+  const STEPS = [
+    { id: 'Step count', skip: () => !store.days[dayKey()] && 'no steps received', ask: () => `The page says ${store.days[dayKey()].steps.toLocaleString()} steps today. Is the watch close to that?` },
+    { id: 'Find my watch', text: 'The watch should buzz.', act: () => send(CMD.FIND), ask: () => 'Did it buzz?' },
+    { id: 'Message', text: 'This sends the words "Hello watch".', act: () => send(CMD.MESSAGE, Moy.encodeMessage('Watch Buddy', 'Hello watch')), ask: () => 'Did "Hello watch" show up?' },
+    { id: 'Heart rate', text: 'Wear the watch snugly and keep still for about 30 seconds.', act: () => reading('heart'), auto: true },
+    { id: 'Blood oxygen', text: 'Keep still again, for up to a minute.', act: () => reading('spo2'), auto: true },
+    { id: 'Clock format', text: 'This switches between 12 and 24 hour time, then switches back.',
+      undo: () => { const was = got(CMD.GET_CLOCK) ? store.clock : 0; clockTo = was === 1 ? 0 : 1; return [[CMD.SET_CLOCK, [was]]]; },
+      act: () => send(CMD.SET_CLOCK, [clockTo]), ask: () => `Look at the time on the watch. Is it in ${clockTo ? '24' : '12'} hour style now?` },
+    { id: 'Watch face', text: 'This shows a different face, then switches back.',
+      undo: () => { faceTo = face === 1 ? 2 : 1; return face == null ? [] : [[CMD.SET_FACE, [face]]]; },
+      act: async () => { await send(CMD.SET_FACE, [faceTo]); await pause(600); await send(CMD.GET_FACE); }, ask: () => 'Did the face change?' },
+    { id: 'Raise to wake off', text: 'This turns off lighting up when the wrist is raised.', undo: () => [[CMD.SET_RAISE, [store.raise ?? 1]]],
+      act: () => send(CMD.SET_RAISE, [0]), ask: () => 'Let the screen go dark, then raise your wrist. Did it stay dark?' },
+    { id: 'Raise to wake on', text: 'This turns it on again.', undo: () => [[CMD.SET_RAISE, [store.raise ?? 1]]],
+      act: () => send(CMD.SET_RAISE, [1]), ask: () => 'Let the screen go dark, then raise your wrist. Did it light up?' },
+    { id: 'Alarm rings', skip: () => !got(CMD.GET_ALARMS) && !(link && link.newAlarms) && 'could not read the alarms, so they were left alone',
+      text: 'This borrows the third alarm to ring once in about two minutes, then puts it back.',
+      undo: () => { const a = alarms.find(x => x.id === 2); return a ? alarmPackets(Moy.encodeAlarm(a)) : link.newAlarms ? [[CMD.ADVANCED, [0x05, 0x02, 2]]] : alarmPackets([2, 0, 0, 7, 0, 0, 0, 0]); },
+      act: async () => { const t = new Date(Date.now() + 60000); t.setMinutes(t.getMinutes() + 1, 0, 0); ringAt = clock(t.getHours(), t.getMinutes());
+        for (const [c, p] of alarmPackets(Moy.encodeAlarm({ id: 2, on: true, hour: t.getHours(), minute: t.getMinutes(), days: 0 }))) await send(c, p); },
+      ask: () => `Wait until ${ringAt}. Did the watch ring?` },
+    { id: 'Alarm list', skip: () => !alarms.length && 'no alarms received', ask: () => `The page sees these alarms: ${alarms.map(a => clock(a.hour, a.minute) + (a.on ? ' on' : ' off')).join(', ')}. Does the watch show the same?` },
+    { id: 'Sleep', skip: () => !(store.sleep && store.sleep.day === dayKey()) && 'no sleep recorded last night', ask: () => `The page says ${hm(store.sleep.total)} of sleep last night. Does the watch say about the same?` }
+  ];
+
+  async function reading(kind) {
+    if (measuring) throw new Error('already measuring');
+    const before = store[kind] ? store[kind].at : 0;
+    await measure(kind);
+    while (measuring === kind) await pause(200);
+    return !!store[kind] && store[kind].at !== before;
+  }
+  async function putBack() {
+    const list = store.undo; if (!list || state !== 'on') return;
+    for (const [c, p] of list) await send(c, p);
+    store.undo = null; save(); note('settings put back after a test');
+    for (const c of [CMD.GET_CLOCK, CMD.GET_RAISE, CMD.GET_FACE, CMD.GET_ALARMS]) await send(c);
+  }
+  async function startCheck() {
+    if (running || state !== 'on') return;
+    running = true; store.check = { probes: null, results: {}, at: 0 }; save(); renderCheck();
+    try { store.check.probes = await runProbes(); save(); }
+    catch (e) { note('test stopped: ' + explain(e)); store.check = null; save(); say('The watch dropped out. Connect and start again.'); }
+    running = false; acted = false; nextStep();
+  }
+  function nextStep() {
+    const c = store.check; if (!c) return renderCheck();
+    while (c.at < STEPS.length) { // pass over anything that cannot be judged
+      const s = STEPS[c.at], why = state === 'on' && s.skip && s.skip(); if (!why) break;
+      c.results[s.id] = 'not tested: ' + why; c.at++;
+    }
+    acted = false; save(); renderCheck();
+  }
+  async function doStep() {
+    const s = STEPS[store.check.at]; if (acting) return;
+    acting = true; renderCheck();
+    try {
+      if (s.undo && !store.undo) { store.undo = s.undo(); save(); }
+      const ok = await s.act();
+      if (s.auto) { acting = false; return answer(ok ? `yes, read ${store[s.id === 'Heart rate' ? 'heart' : 'spo2'].v}` : 'no reading'); }
+      acted = true;
+    } catch (e) { note('test: ' + explain(e)); say('The watch did not hear that. Try again.'); }
+    acting = false; renderCheck();
+  }
+  async function answer(a) {
+    const c = store.check; if (acting) return;
+    c.results[STEPS[c.at].id] = a; c.at++; save();
+    acting = true; renderCheck();
+    try { await putBack(); await pause(300); } catch (e) { note('put back: ' + explain(e)); }
+    acting = false; nextStep();
+  }
+  function checkText() {
+    const c = store.check; if (!c || !c.probes) return [];
+    const names = PROBES.map(p => p.name), yes = names.filter(n => n in c.probes), no = names.filter(n => !(n in c.probes));
+    return [`Tried by hand (${Object.keys(c.results).length} of ${STEPS.length}):`, ...Object.entries(c.results).map(([k, v]) => `  ${k}: ${v}`),
+      `Watch answered (${yes.length}): ${yes.join(', ')}`, `No answer (${no.length}): ${no.join(', ')}`];
+  }
+  function renderCheck() {
+    const c = store.check, on = state === 'on', done = !!c && !!c.probes && c.at >= STEPS.length, s = c && c.probes && !done ? STEPS[c.at] : null;
+    const show = (id, v) => { $(id).hidden = !v; };
+    $('c-title').textContent = running ? 'Checking' : s ? `${s.id} (${c.at + 1} of ${STEPS.length})` : done ? 'All done' : '';
+    show('c-title', running || s || done);
+    if (!running) $('c-text').textContent = !on ? (s ? 'Connect the watch to carry on where you stopped.' : done ? '' : 'Connect the watch first.')
+      : s ? (acting ? (s.auto ? 'Measuring. Keep still.' : 'One moment.') : acted || !s.act ? s.ask() : s.text)
+      : done ? 'Copy the report and send it to whoever looks after this page. It includes readings such as steps and heart rate.' : 'Takes about 10 minutes. It finds out what your watch can do, then tries things one at a time and asks if they worked.';
+    const idle = on && s && !acting, asking = idle && (acted || !s.act);
+    show('c-start', !running && !s); $('c-start').textContent = done ? 'Start over' : 'Start'; $('c-start').disabled = !on; $('c-start').className = done ? '' : 'main';
+    show('c-do', idle && !asking); show('c-yes', asking); show('c-no', asking); show('c-again', asking && s.act); show('c-skip', idle);
+    show('c-copy', done); $('c-sum').textContent = done ? checkText().join('\n') : '';
+  }
+
   function report() {
     return [`Watch Buddy report${DEMO ? ' (DEMO)' : ''}`, `page: ${BUILD}`, `state: ${state}`, `browser: ${navigator.userAgent}`, `bluetooth features: ${['getAvailability', 'getDevices', 'requestLEScan'].filter(k => navigator.bluetooth && typeof navigator.bluetooth[k] === 'function').join(', ') || 'basic'}`,
-      ...['name', 'maker', 'model', 'firmware', 'framing', 'battery'].map(k => `${k}: ${info[k] ?? ''}`), `services: ${(info.services || []).join(', ')}`, '', ...log].join('\n');
+      ...['name', 'maker', 'model', 'firmware', 'framing', 'battery'].map(k => `${k}: ${info[k] ?? ''}`), `services: ${(info.services || []).join(', ')}`, '', ...checkText(), ...Object.entries((store.check && store.check.probes) || {}).map(([k, v]) => `  ${k} = ${v}`), '', ...log].join('\n');
   }
   function renderDetails() { $('report').textContent = report(); }
 
@@ -382,6 +511,8 @@
       renderAlarms(); say('Saved to the watch.', 3000);
     } catch (x) { note(explain(x)); say('Some settings did not reach the watch. Try again.'); }
   };
+  $('c-start').onclick = startCheck; $('c-do').onclick = $('c-again').onclick = doStep;
+  $('c-yes').onclick = () => answer('yes'); $('c-no').onclick = () => answer('no'); $('c-skip').onclick = () => answer('skipped');
   $('details').addEventListener('toggle', renderDetails);
   $('copy').onclick = async () => {
     renderDetails();
@@ -392,5 +523,5 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); refresh(); } });
 
   $('demo').hidden = !DEMO; $('nobt').hidden = !!navigator.bluetooth;
-  render(); renderAlarms(); renderFaces();
+  render(); renderAlarms(); renderFaces(); renderCheck();
 })();

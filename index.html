@@ -31,7 +31,7 @@ button:disabled{opacity:.45;cursor:default}
 .pair span,.quiet,small{color:var(--soft)}.face small{color:inherit}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:18px}.big{font-size:40px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.big+span{color:var(--soft)}
 .two .card{display:grid;gap:4px;align-content:start}.two button{margin-top:10px}
-#tried{white-space:pre-line;overflow-wrap:anywhere;font-size:15px}#tried:empty{display:none}ol{margin:0;padding-left:24px;display:grid;gap:8px}#faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px;margin-top:12px}#faces button{padding:0;min-height:52px;border-radius:16px}#faces button[aria-pressed=true]{background:var(--pink);color:var(--on-pink)}.row{display:flex;flex-wrap:wrap;gap:10px}
+h3{font-size:18px;margin:0 0 4px}#check .row{margin-top:14px}#c-sum{white-space:pre-line;font-size:15px;margin-top:10px}#c-sum:empty{display:none}#tried{white-space:pre-line;overflow-wrap:anywhere;font-size:15px}#tried:empty{display:none}ol{margin:0;padding-left:24px;display:grid;gap:8px}#faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px;margin-top:12px}#faces button{padding:0;min-height:52px;border-radius:16px}#faces button[aria-pressed=true]{background:var(--pink);color:var(--on-pink)}.row{display:flex;flex-wrap:wrap;gap:10px}
 #week{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;text-align:center}
 #week div{height:120px;display:flex;align-items:flex-end;border-bottom:2px solid var(--line)}#week i{display:block;width:70%;margin:0 auto;border-radius:8px 8px 0 0;background:var(--strap)}#week i.met{background:var(--pink)}
 #week b{font-size:13px;height:20px;display:block;font-variant-numeric:tabular-nums}#week span{font-size:14px;color:var(--soft)}
@@ -92,6 +92,8 @@ details summary{font-size:20px;font-weight:600;cursor:pointer;min-height:30px}de
         <div id="sleepkey"><span style="--c:var(--deep)">Deep <b id="k-deep"></b></span><span style="--c:var(--light)">Light <b id="k-light"></b></span><span style="--c:var(--rem)">REM <b id="k-rem"></b></span><span style="--c:var(--awake)">Awake <b id="k-awake"></b></span></div></section>
       <section class="card"><h2>Alarms</h2><div id="alarms"></div></section>
       <section class="card"><h2>Send a message to the watch</h2><form id="msgform"><input id="msg" maxlength="120" aria-label="Message" autocomplete="off"><button id="sendmsg" class="main">Send</button></form></section>
+      <section class="card" id="check"><h2>Test my watch</h2><h3 id="c-title"></h3><p id="c-text" aria-live="polite"></p><p id="c-sum" class="quiet"></p>
+        <div class="row"><button id="c-start" class="main">Start</button><button id="c-do" class="main">Do it</button><button id="c-yes" class="main">Yes</button><button id="c-no" class="main">No</button><button id="c-again">Do it again</button><button id="c-skip">Skip</button><button id="c-copy" class="main" data-report>Copy report</button></div></section>
       <details class="card" id="settings"><summary>Settings</summary><form id="setform">
         <label>Your name<input id="s-name" maxlength="20" autocomplete="off"></label>
         <label>Daily step goal<input id="s-goal" type="number" inputmode="numeric" min="500" max="60000" step="100"></label>
@@ -109,8 +111,8 @@ details summary{font-size:20px;font-weight:600;cursor:pointer;min-height:30px}de
     </div>
   </div>
 </main>
-<script src="protocol.js?4"></script>
-<script>if (new URLSearchParams(location.search).has('demo')) document.write('<script src="demo.js?4"><\/script>');</script>
-<script src="app.js?4"></script>
+<script src="protocol.js?5"></script>
+<script>if (new URLSearchParams(location.search).has('demo')) document.write('<script src="demo.js?5"><\/script>');</script>
+<script src="app.js?5"></script>
 </body>
 </html>

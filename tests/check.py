@@ -1,5 +1,5 @@
 """Page tests against the simulated watch. Usage: check.py <part> [shots_dir]
-Parts: protocol v2 v1 odd shots. They are independent, so run them side by side."""
+Parts: protocol v2 v1 odd wizard shots. They are independent, so run them side by side."""
 import functools, http.server, pathlib, sys, threading
 from playwright.sync_api import sync_playwright
 
@@ -80,6 +80,28 @@ def full(pg, mode):
     pg.click("#connect"); state(pg, "off"); pg.wait_for_timeout(1900); eq("stays off when asked", pg.evaluate("document.body.dataset.state"), "off")
     pg.reload(); eq("remembered", (pg.inner_text("#hello"), pg.inner_text("#steps")), ("Hi, Test", "8,241"))
 
+def wizard(pg):
+    said = lambda t: pg.wait_for_function("t => document.getElementById('c-title').textContent.startsWith(t)", arg=t, timeout=45000)
+    writes = lambda: pg.evaluate("demoWatch.commands.filter(c => [0x11,0x12,0x16,0x17,0x18,0x19,0x1a,0x1b,0x41,0x61].includes(c.cmd) || (c.cmd === 0xb9 && c.args[0] !== 0x11)).map(c => c.cmd)")
+    connect(pg, "v2"); state(pg, "on"); pg.wait_for_function("document.querySelectorAll('.alarm').length === 3")
+    before = pg.evaluate("JSON.stringify([demoWatch.clock, demoWatch.face, demoWatch.raise, demoWatch.alarms])")
+    pg.click("#c-start"); said("Step count"); eq("first part only reads", writes(), [])
+    eq("asks about steps", "6,240" in pg.inner_text("#c-text"), True); pg.click("#c-yes")
+    said("Find"); pg.click("#c-do"); pg.click("#c-yes"); said("Message"); pg.click("#c-do"); pg.click("#c-no")
+    said("Heart"); pg.click("#c-do"); said("Blood"); pg.click("#c-do")
+    said("Clock"); pg.click("#c-do"); pg.wait_for_selector("#c-yes", state="visible"); eq("clock changed for test", pg.evaluate("demoWatch.clock"), 1); eq("asks 24", "24 hour" in pg.inner_text("#c-text"), True)
+    # watch drops out in the middle of a test: the setting must come back by itself, and the place must be kept
+    pg.evaluate("demoWatch.drop()"); state(pg, "off"); state(pg, "on"); pg.wait_for_function("demoWatch.clock === 0"); eq("place kept", pg.inner_text("#c-title"), "Clock format (6 of 12)")
+    pg.click("#c-yes") if pg.is_visible("#c-yes") else (pg.click("#c-do"), pg.click("#c-yes"))
+    said("Watch face"); pg.click("#c-do"); pg.wait_for_selector("#c-yes", state="visible"); eq("face changed for test", pg.evaluate("demoWatch.face"), 1); pg.click("#c-yes")
+    said("Raise to wake off"); pg.click("#c-do"); pg.click("#c-yes"); said("Raise to wake on"); pg.click("#c-skip")
+    said("Alarm rings"); pg.click("#c-do"); pg.wait_for_selector("#c-yes", state="visible"); eq("alarm borrowed", pg.evaluate("[demoWatch.alarms[2][1], demoWatch.alarms[2][7]]"), [1, 0]); pg.click("#c-yes")
+    said("Alarm list"); pg.wait_for_selector("#c-yes", state="visible"); eq("alarm list text", pg.inner_text("#c-text").count(" on") + pg.inner_text("#c-text").count(" off"), 3); pg.click("#c-yes"); said("Sleep"); pg.click("#c-yes"); said("All done")
+    eq("everything put back", pg.evaluate("JSON.stringify([demoWatch.clock, demoWatch.face, demoWatch.raise, demoWatch.alarms])"), before)
+    sm = pg.inner_text("#c-sum"); eq("summary", [x in sm for x in ("Message: no", "Heart rate: yes, read 84", "Raise to wake on: skipped", "No answer (12): Other notifications, Automatic heart rate, Heart rate history, Heart rate by minute, Sleep yesterday, Sleep 2 days ago, Steps by time of day, Workout list, Faces supported, Face layout, Watch screens, Edition")], [True] * 4)
+    eq("nothing left to undo", pg.evaluate("JSON.parse(localStorage.getItem('watch-buddy-demo')).undo"), None)
+    pg.reload(); eq("results kept", "Message: no" in pg.inner_text("#c-sum"), True)
+
 def odd(pg):
     connect(pg, "none"); pg.wait_for_selector("#nofind", state="visible"); eq("help after no pick", pg.inner_text("#say"), "No watch picked. Search again looks a different way."); eq("reason shown", "User cancelled" in pg.inner_text("#tried"), True); pg.click("#again"); pg.wait_for_function("document.getElementById('tried').textContent.startsWith('Search 2')"); eq("can retry", pg.is_enabled("#again"), True)
     pg.evaluate("document.documentElement.scrollWidth - innerWidth") and fails.append("help card overflows")
@@ -92,6 +114,11 @@ def odd(pg):
 
 def shots(browser):
     out = pathlib.Path(sys.argv[2]); out.mkdir(parents=True, exist_ok=True)
+    pg = browser.new_page(viewport={"width": 820, "height": 1180}, device_scale_factor=1); connect(pg, "v2"); state(pg, "on")
+    pg.click("#c-start"); pg.wait_for_function("document.getElementById('c-title').textContent.startsWith('Step count')", timeout=30000); pg.click("#c-yes"); pg.click("#c-do"); pg.wait_for_selector("#c-yes", state="visible"); pg.locator("#check").screenshot(path=str(out / "check-step.png"))
+    pg.click("#c-yes")
+    for _ in range(10): pg.click("#c-skip"); pg.wait_for_timeout(400)
+    pg.wait_for_function("document.getElementById('c-title').textContent === 'All done'"); pg.locator("#check").screenshot(path=str(out / "check-done.png")); pg.close()
     pg = browser.new_page(viewport={"width": 820, "height": 1180}); connect(pg, "none"); pg.wait_for_selector("#nofind", state="visible"); pg.screenshot(path=str(out / "help.png")); pg.close()
     for name, w, h, dark in (("portrait", 820, 1180, False), ("landscape", 1180, 820, True), ("phone", 390, 844, False)):
         pg = browser.new_page(viewport={"width": w, "height": h}, color_scheme="dark" if dark else "light")
@@ -106,7 +133,7 @@ with sync_playwright() as p:
     else:
         pg = b.new_page(viewport={"width": 820, "height": 1180}); pg.set_default_timeout(9000)
         pg.on("pageerror", lambda e: fails.append(f"page error: {e}"))
-        try: {"protocol": protocol, "v1": lambda x: full(x, "v1"), "v2": lambda x: full(x, "v2"), "odd": odd}[part](pg)
+        try: {"protocol": protocol, "v1": lambda x: full(x, "v1"), "v2": lambda x: full(x, "v2"), "odd": odd, "wizard": wizard}[part](pg)
         except Exception as e: fails.append(f"stopped: {type(e).__name__} {str(e)[:400]}")
     b.close()
 print(f"{part}: {count} checks, {len(fails)} failed"); [print("  " + f) for f in fails]

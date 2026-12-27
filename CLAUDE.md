@@ -1,0 +1,29 @@
+# watch-buddy
+
+Web app that stands in for the Da Fit phone app so a TRAUSI TG08 watch can be used from an iPad.
+Plain static files, no build step, no server side, no accounts. Readings stay in the browser's localStorage.
+
+## Hardware
+- Watch: TRAUSI TG08, 1.83", pink, Amazon ASIN B0HRFR39C7 (Christmas 2026).
+- iPad A16. Page must be opened in Bluefy (free, App Store id 1492822055, rated 17+): iPad Safari has no Web Bluetooth.
+
+## Validated facts (2026-12-26)
+- Da Fit (App Store id 1316004998, v2.9.30) lists iPhone and iPod touch only, no iPads.
+- Bluefy 3.9.3 lists iPad A16 as supported. Web Bluetooth needs HTTPS.
+- Protocol facts come from Gadgetbridge (AGPLv3) docs/source; the code here is an independent implementation, nothing copied.
+- Live step record is steps, distance (m), calories, each uint24 little-endian. The comment in MoyoungConstants.java has the order wrong.
+
+## NOT yet verified
+- That this TG08 uses the Da Fit (Moyoung) protocol. One third-party listing names Da Fit; TG08 is not on Gadgetbridge's device list.
+- Anything on the real watch or in Bluefy. All tests so far use the simulated watch in `demo.js`.
+
+## Files
+- `protocol.js` framing and encoders, `app.js` Bluetooth and page logic, `demo.js` simulated watch (`?demo`, `?demo=v1|silent|other|mislabeled`).
+- Tests (5 independent parts, run side by side, about 12 s):
+  `uv run --no-project --python 3.12 --with playwright python tests/check.py protocol|v1|v2|odd` and `... shots <out_dir>`
+
+## Status and next steps
+- 2026-12-26: built, passes against the simulated watch. Published with GitHub Pages: https://rah2003.github.io/watch-buddy/
+- Next: first connection to the real watch. If it shows "different system" or "isn't answering", use Copy report.
+- Left out: weather, watch faces, workout history, blood pressure.
+- Keep names out of the repo; the wearer's name is typed in Settings and stays on the iPad.
